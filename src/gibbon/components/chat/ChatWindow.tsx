@@ -243,6 +243,7 @@ export function ChatWindow() {
             />
           </div>
         ) : (
+          
           <button
             type="button"
             className="chat-header__info"
@@ -251,13 +252,23 @@ export function ChatWindow() {
             aria-label={
               chat.type === 'group'
                 ? 'Информация о группе'
-                : 'Информация о собеседнике'
+                : 'Открыть профиль собеседника'
             }
           >
             <Avatar
               name={title}
               size={44}
               status={chat.type === 'direct' ? status : null}
+              avatarMediaId={
+                chat.type === 'direct'
+                  ? opponent?.avatar_media_id ?? null
+                  : null
+              }
+              {...(
+                chat.type === 'direct' && opponent
+                  ? { userId: opponent.id }
+                  : {}
+              )}
             />
 
             <div className="chat-header__meta">

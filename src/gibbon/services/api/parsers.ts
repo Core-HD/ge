@@ -148,11 +148,31 @@ function parseReplyPreview(value: unknown): ReplyPreview | null {
   return { id: value['id'], sender_id: value['sender_id'], content: value['content'], created_at: value['created_at'] };
 }
 
-export function parseMessageList(value: unknown): MessageRead[] {
-  if (!Array.isArray(value)) {
+export interface MessagePage {
+  items: MessageRead[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export function parseMessageList(value: unknown): MessagePage {
+  // На случай, если где-то еще придет старый формат массива
+  if (Array.isArray(value)) {
+    return {
+      items: value.map(parseMessage),
+      nextCursor: null,
+      hasMore: false,
+    };
+  }
+
+  if (!isDict(value) || !Array.isArray(value['items'])) {
     throw new Error('Unexpected messages response');
   }
-  return value['map'](parseMessage);
+
+  return {
+    items: value['items'].map(parseMessage),
+    nextCursor: isString(value['next_cursor']) ? value['next_cursor'] : null,
+    hasMore: value['has_more'] === true,
+  };
 }
 
 export function parseServerNotification(value: unknown): ServerNotification | null {

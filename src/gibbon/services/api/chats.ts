@@ -1,6 +1,13 @@
 import type { ChatMemberWithRole, ChatRole, ChatSummary, MessageRead } from '../../types/api';
 import { apiRequest } from './client';
-import { parseChatDescription, parseChatList, parseChatMembers, parseMessage, parseMessageList } from './parsers';
+import {
+  parseChatDescription,
+  parseChatList,
+  parseChatMembers,
+  parseMessage,
+  parseMessageList,
+  type MessagePage,
+} from './parsers';
 
 export interface GroupChatInput {
   title: string;
@@ -51,10 +58,15 @@ export async function fetchMessages(
   token: string,
   chatId: string,
   limit = 50,
-  offset = 0,
-): Promise<MessageRead[]> {
+  cursor: string | null = null,
+): Promise<MessagePage> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) {
+    params.set('cursor', cursor); // уточните имя query-параметра на бэкенде: cursor или before/next_cursor
+  }
+
   const payload = await apiRequest(
-    `/api/v1/messages/${chatId}/messages?limit=${limit}&offset=${offset}`,
+    `/api/v1/messages/${chatId}/messages?${params.toString()}`,
     { token },
   );
   return parseMessageList(payload);

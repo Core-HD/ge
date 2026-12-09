@@ -38,7 +38,7 @@ async function performRefresh(): Promise<string | null> {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(8000),
     });
   } catch {
     return null;

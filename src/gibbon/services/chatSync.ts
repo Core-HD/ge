@@ -57,28 +57,37 @@ export async function loadLatest(chatId: string): Promise<void> {
   const version = useChatStore.getState().clearVersionByChat[chatId] ?? 0;
   useChatStore.getState().setMessagesLoading(chatId);
   try {
-    const messages = await fetchMessages(token, chatId, PAGE_SIZE, 0);
+    const { items, hasMore, nextCursor } = await fetchMessages(token, chatId, PAGE_SIZE, null);
     if (currentToken() !== token || (useChatStore.getState().clearVersionByChat[chatId] ?? 0) !== version) return;
-    useChatStore.getState().mergeHistory(chatId, messages, messages.length === PAGE_SIZE);
+    
+    // Передаем items и hasMore из ответа сервера (раньше было messages.length === PAGE_SIZE)
+    useChatStore.getState().mergeHistory(chatId, items, hasMore, nextCursor);
     if (useChatStore.getState().activeChatId === chatId) acknowledgeActiveChat();
   } catch {
-    if (currentToken() === token && (useChatStore.getState().clearVersionByChat[chatId] ?? 0) === version) useChatStore.getState().setMessagesError(chatId);
+    if (currentToken() === token && (useChatStore.getState().clearVersionByChat[chatId] ?? 0) === version) {
+      useChatStore.getState().setMessagesError(chatId);
+    }
   }
 }
 
 export async function loadOlder(chatId: string): Promise<void> {
   const token = currentToken();
   if (!token) return;
-  const loaded = useChatStore.getState().messagesByChat[chatId]?.length ?? 0;
-  const version = useChatStore.getState().clearVersionByChat[chatId] ?? 0;
-  useChatStore.getState().setMessagesLoading(chatId);
+  const state = useChatStore.getState();
+  const cursor = state.nextCursorByChat?.[chatId] ?? null; // нужно добавить хранение nextCursorByChat в chatStore
+  const version = state.clearVersionByChat[chatId] ?? 0;
+  
+  state.setMessagesLoading(chatId);
   try {
-    const messages = await fetchMessages(token, chatId, PAGE_SIZE, loaded);
+    const { items, hasMore, nextCursor } = await fetchMessages(token, chatId, PAGE_SIZE, cursor);
     if (currentToken() !== token || (useChatStore.getState().clearVersionByChat[chatId] ?? 0) !== version) return;
-    useChatStore.getState().mergeHistory(chatId, messages, messages.length === PAGE_SIZE);
+    
+    useChatStore.getState().mergeHistory(chatId, items, hasMore, nextCursor);
     if (useChatStore.getState().activeChatId === chatId) acknowledgeActiveChat();
   } catch {
-    if (currentToken() === token && (useChatStore.getState().clearVersionByChat[chatId] ?? 0) === version) useChatStore.getState().setMessagesError(chatId);
+    if (currentToken() === token && (useChatStore.getState().clearVersionByChat[chatId] ?? 0) === version) {
+      useChatStore.getState().setMessagesError(chatId);
+    }
   }
 }
 

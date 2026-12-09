@@ -12,7 +12,6 @@ import { ApiError } from '../services/api/client';
 import {
   clearStoredToken,
   getStoredToken,
-  refreshAccessToken,
   storeToken,
   subscribeAccessToken,
 } from '../services/api/session';
@@ -38,7 +37,9 @@ interface AuthState {
 }
 
 export function describeAuthError(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.';
+  if (!(error instanceof ApiError)) {
+    return 'Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.';
+  }
   switch (error.code) {
     case 'LOGIN_BAD_CREDENTIALS':
       return 'Неверный email или пароль.';
@@ -68,14 +69,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   errorMessage: null,
 
   restoreSession: async () => {
-    const token = getStoredToken() ?? (await refreshAccessToken());
+    const token = getStoredToken();
     if (!token) {
-      set({ status: 'anonymous' });
+      set({ status: 'anonymous', token: null, user: null, errorMessage: null });
       return;
     }
+
     try {
       const user = await fetchCurrentUser(token);
-      set({ status: 'authenticated', token: getStoredToken() ?? token, user, errorMessage: null });
+      set({
+        status: 'authenticated',
+        token: getStoredToken() ?? token,
+        user,
+        errorMessage: null,
+      });
     } catch (error) {
       clearStoredToken();
       const unreachable = error instanceof ApiError && error.status === 0;
@@ -97,7 +104,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ status: 'authenticated', token, user, pendingVerification: null });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'LOGIN_USER_NOT_VERIFIED') {
-        set({ pendingVerification: { email, password }, errorMessage: describeAuthError(error) });
+        set({
+          pendingVerification: { email, password },
+          errorMessage: describeAuthError(error),
+        });
         return;
       }
       set({ errorMessage: describeAuthError(error) });
@@ -144,7 +154,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOut: async () => {
     const token = get().token;
     clearStoredToken();
-    set({ status: 'anonymous', token: null, user: null, errorMessage: null, pendingVerification: null });
+    set({
+      status: 'anonymous',
+      token: null,
+      user: null,
+      errorMessage: null,
+      pendingVerification: null,
+    });
     if (token) void logoutRequest(token).catch(() => undefined);
   },
 

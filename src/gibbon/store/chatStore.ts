@@ -35,6 +35,7 @@ interface ChatState {
   messagesByChat: Record<string, MessageRead[]>;
   messagesStatus: Record<string, LoadStatus>;
   hasOlderByChat: Record<string, boolean>;
+  nextCursorByChat: Record<string, string | null>;
   pendingByChat: Record<string, PendingMessage[]>;
   noticesByChat: Record<string, SystemNotice[]>;
   clearVersionByChat: Record<string, number>;
@@ -54,7 +55,7 @@ interface ChatState {
   openChat: (chatId: string | null) => void;
   setMessagesLoading: (chatId: string) => void;
   setMessagesError: (chatId: string) => void;
-  mergeHistory: (chatId: string, messages: MessageRead[], hasOlder: boolean) => void;
+  mergeHistory: (chatId: string, messages: MessageRead[], hasOlder: boolean, nextCursor?: string | null) => void;
   clearChatMessages: (chatId: string) => void;
   addNotice: (chatId: string, text: string, options?: { id?: string; unread?: boolean; kind?: string; createdAt?: string }) => void;
   applyChatCleared: (chatId: string) => void;
@@ -93,6 +94,7 @@ const initialState = {
   messagesByChat: {},
   messagesStatus: {},
   hasOlderByChat: {},
+  nextCursorByChat: {},
   pendingByChat: {},
   noticesByChat: {},
   clearVersionByChat: {},
@@ -178,7 +180,6 @@ function trimBeforeLastClear(sorted: SystemNotice[]): SystemNotice[] {
   return sorted;
 }
 
-
 export const useChatStore = create<ChatState>((set) => ({
   ...initialState,
 
@@ -199,6 +200,7 @@ export const useChatStore = create<ChatState>((set) => ({
     set((state) => ({
       messagesByChat: { ...state.messagesByChat, [chatId]: [] },
       hasOlderByChat: { ...state.hasOlderByChat, [chatId]: false },
+      nextCursorByChat: { ...state.nextCursorByChat, [chatId]: null },
     })),
 
   applyChatCleared: (chatId) =>
@@ -210,6 +212,7 @@ export const useChatStore = create<ChatState>((set) => ({
       return {
         messagesByChat: { ...state.messagesByChat, [chatId]: [] },
         hasOlderByChat: { ...state.hasOlderByChat, [chatId]: false },
+        nextCursorByChat: { ...state.nextCursorByChat, [chatId]: null },
         messagesStatus: { ...state.messagesStatus, [chatId]: 'ready' },
         clearVersionByChat: { ...state.clearVersionByChat, [chatId]: (state.clearVersionByChat[chatId] ?? 0) + 1 },
         pendingByChat: { ...state.pendingByChat, [chatId]: [] },
@@ -249,209 +252,210 @@ export const useChatStore = create<ChatState>((set) => ({
     })),
 
   updateMessage: (chatId, messageId, content, editedAt) =>
-    set((state) => ({
-      messagesByChat: {
-        ...state.messagesByChat,
-        [chatId]: (state.messagesByChat[chatId] ?? []).map((message) =>
-          message.id === messageId ? { ...message, content, edited_at: editedAt } : message,
-        ),
-      },
-    })),
+set((state) => ({
+messagesByChat: {
+...state.messagesByChat,
+[chatId]: (state.messagesByChat[chatId] ?? []).map((message) =>
+message.id === messageId ? { ...message, content, edited_at: editedAt } : message,
+),
+},
+})),
 
-  setBlockedUsers: (userIds) => set({ blockedUserIds: [...new Set(userIds)] }),
+setBlockedUsers: (userIds) => set({ blockedUserIds: [...new Set(userIds)] }),
 
-  addBlockedUser: (userId) =>
-    set((state) => ({
-      blockedUserIds: state.blockedUserIds.includes(userId) ? state.blockedUserIds : [...state.blockedUserIds, userId],
-    })),
+addBlockedUser: (userId) =>
+set((state) => ({
+blockedUserIds: state.blockedUserIds.includes(userId) ? state.blockedUserIds : [...state.blockedUserIds, userId],
+})),
 
-  removeBlockedUser: (userId) =>
-    set((state) => ({
-      blockedUserIds: state.blockedUserIds.filter((id) => id !== userId),
-    })),
+removeBlockedUser: (userId) =>
+set((state) => ({
+blockedUserIds: state.blockedUserIds.filter((id) => id !== userId),
+})),
 
-  addBlockedByUser: (userId) =>
-    set((state) => ({
-      blockedByUserIds: state.blockedByUserIds.includes(userId) ? state.blockedByUserIds : [...state.blockedByUserIds, userId],
-    })),
+addBlockedByUser: (userId) =>
+set((state) => ({
+blockedByUserIds: state.blockedByUserIds.includes(userId) ? state.blockedByUserIds : [...state.blockedByUserIds, userId],
+})),
 
-  removeBlockedByUser: (userId) =>
-    set((state) => ({
-      blockedByUserIds: state.blockedByUserIds.filter((id) => id !== userId),
-    })),
+removeBlockedByUser: (userId) =>
+set((state) => ({
+blockedByUserIds: state.blockedByUserIds.filter((id) => id !== userId),
+})),
 
-  setBlockedByUsers: (userIds) => set({ blockedByUserIds: [...new Set(userIds)] }),
+setBlockedByUsers: (userIds) => set({ blockedByUserIds: [...new Set(userIds)] }),
 
-  setMessageReactions: (chatId, messageId, reactions) =>
-    set((state) => ({
-      messagesByChat: {
-        ...state.messagesByChat,
-        [chatId]: (state.messagesByChat[chatId] ?? []).map((message) =>
-          message.id === messageId ? { ...message, reactions } : message,
-        ),
-      },
-    })),
+setMessageReactions: (chatId, messageId, reactions) =>
+set((state) => ({
+messagesByChat: {
+...state.messagesByChat,
+[chatId]: (state.messagesByChat[chatId] ?? []).map((message) =>
+message.id === messageId ? { ...message, reactions } : message,
+),
+},
+})),
 
-  removeMessage: (chatId, messageId) =>
-    set((state) => ({
-      messagesByChat: {
-        ...state.messagesByChat,
-        [chatId]: (state.messagesByChat[chatId] ?? [])
-          .filter((message) => message.id !== messageId)
-          .map((message) =>
-            message.reply_to?.id === messageId ? { ...message, reply_to_id: null, reply_to: null } : message,
-          ),
-      },
-    })),
+removeMessage: (chatId, messageId) =>
+set((state) => ({
+messagesByChat: {
+...state.messagesByChat,
+[chatId]: (state.messagesByChat[chatId] ?? [])
+.filter((message) => message.id !== messageId)
+.map((message) =>
+message.reply_to?.id === messageId ? { ...message, reply_to_id: null, reply_to: null } : message,
+),
+},
+})),
 
-  bumpMemberRoles: (chatId) =>
-    set((state) => ({
-      memberRolesVersion: {
-        ...state.memberRolesVersion,
-        [chatId]: (state.memberRolesVersion[chatId] ?? 0) + 1,
-      },
-    })),
+bumpMemberRoles: (chatId) =>
+set((state) => ({
+memberRolesVersion: {
+...state.memberRolesVersion,
+[chatId]: (state.memberRolesVersion[chatId] ?? 0) + 1,
+},
+})),
 
-  markNoticesRead: (chatId, ids) =>
-    set((state) => ({
-      noticesByChat: {
-        ...state.noticesByChat,
-        [chatId]: (state.noticesByChat[chatId] ?? []).map((notice) =>
-          ids.includes(notice.id) ? { ...notice, unread: false } : notice,
-        ),
-      },
-    })),
+markNoticesRead: (chatId, ids) =>
+set((state) => ({
+noticesByChat: {
+...state.noticesByChat,
+[chatId]: (state.noticesByChat[chatId] ?? []).map((notice) =>
+ids.includes(notice.id) ? { ...notice, unread: false } : notice,
+),
+},
+})),
 
-  mergeNotices: (chatId, notices) =>
-    set((state) => ({
-      noticesByChat: {
-        ...state.noticesByChat,
-        [chatId]: mergeNoticeList(state.noticesByChat[chatId] ?? [], notices),
-      },
-    })),
+mergeNotices: (chatId, notices) =>
+set((state) => ({
+noticesByChat: {
+...state.noticesByChat,
+[chatId]: mergeNoticeList(state.noticesByChat[chatId] ?? [], notices),
+},
+})),
 
-  setChatDescription: (chatId, description) =>
-    set((state) => ({ descriptionByChat: { ...state.descriptionByChat, [chatId]: description } })),
+setChatDescription: (chatId, description) =>
+set((state) => ({ descriptionByChat: { ...state.descriptionByChat, [chatId]: description } })),
 
-  setMessagesLoading: (chatId) =>
-    set((state) => ({ messagesStatus: { ...state.messagesStatus, [chatId]: 'loading' } })),
+setMessagesLoading: (chatId) =>
+set((state) => ({ messagesStatus: { ...state.messagesStatus, [chatId]: 'loading' } })),
 
-  setMessagesError: (chatId) =>
-    set((state) => ({ messagesStatus: { ...state.messagesStatus, [chatId]: 'error' } })),
+setMessagesError: (chatId) =>
+set((state) => ({ messagesStatus: { ...state.messagesStatus, [chatId]: 'error' } })),
 
-  mergeHistory: (chatId, messages, hasOlder) =>
-    set((state) => {
-      const existing = state.messagesByChat[chatId] ?? [];
-      const known = new Set(existing.map((message) => message.id));
-      const cutoff = [...(state.noticesByChat[chatId] ?? [])].reverse().find(isClearNotice);
-      const fresh = messages.filter((message) => !known.has(message.id) && (!cutoff || Date.parse(message.created_at) > Date.parse(cutoff.createdAt)));
-      return {
-        messagesByChat: { ...state.messagesByChat, [chatId]: [...fresh, ...existing].sort(byCreatedAt) },
-        messagesStatus: { ...state.messagesStatus, [chatId]: 'ready' },
-        hasOlderByChat: { ...state.hasOlderByChat, [chatId]: hasOlder },
-      };
-    }),
+mergeHistory: (chatId, messages, hasOlder, nextCursor = null) =>
+set((state) => {
+const existing = state.messagesByChat[chatId] ?? [];
+const known = new Set(existing.map((message) => message.id));
+const cutoff = [...(state.noticesByChat[chatId] ?? [])].reverse().find(isClearNotice);
+const fresh = messages.filter((message) => !known.has(message.id) && (!cutoff || Date.parse(message.created_at) > Date.parse(cutoff.createdAt)));
+return {
+messagesByChat: { ...state.messagesByChat, [chatId]: [...fresh, ...existing].sort(byCreatedAt) },
+messagesStatus: { ...state.messagesStatus, [chatId]: 'ready' },
+hasOlderByChat: { ...state.hasOlderByChat, [chatId]: hasOlder },
+nextCursorByChat: { ...state.nextCursorByChat, [chatId]: nextCursor },
+};
+}),
 
-  receiveMessage: (message, myId) =>
-    set((state) => {
-      const chatId = message.chat_id;
-      const existing = state.messagesByChat[chatId] ?? [];
-      const cutoff = [...(state.noticesByChat[chatId] ?? [])].reverse().find(isClearNotice);
-      if (cutoff && Date.parse(message.created_at) <= Date.parse(cutoff.createdAt)) return {};
-      if (existing.some((item) => item.id === message.id)) return {};
+receiveMessage: (message, myId) =>
+set((state) => {
+const chatId = message.chat_id;
+const existing = state.messagesByChat[chatId] ?? [];
+const cutoff = [...(state.noticesByChat[chatId] ?? [])].reverse().find(isClearNotice);
+if (cutoff && Date.parse(message.created_at) <= Date.parse(cutoff.createdAt)) return {};
+if (existing.some((item) => item.id === message.id)) return {};
 
-      const pending = state.pendingByChat[chatId] ?? [];
-      const ownEcho = message.sender_id === myId ? pending.find((item) => item.content === message.content && (item.replyToId === null || item.replyToId === message.reply_to_id)) : undefined;
-      const nextPending = ownEcho
-        ? pending.filter((item) => item.localId !== ownEcho.localId)
-        : pending;
+const pending = state.pendingByChat[chatId] ?? [];
+const ownEcho = message.sender_id === myId ? pending.find((item) => item.content === message.content && (item.replyToId === null || item.replyToId === message.reply_to_id)) : undefined;
+const nextPending = ownEcho
+? pending.filter((item) => item.localId !== ownEcho.localId)
+: pending;
 
-      return {
-        messagesByChat: { ...state.messagesByChat, [chatId]: [...existing, message].sort(byCreatedAt) },
-        pendingByChat: { ...state.pendingByChat, [chatId]: nextPending },
-      };
-    }),
+return {
+messagesByChat: { ...state.messagesByChat, [chatId]: [...existing, message].sort(byCreatedAt) },
+pendingByChat: { ...state.pendingByChat, [chatId]: nextPending },
+};
+}),
 
-  acknowledgeSentMessage: (message) => set((state) => {
-    const existing = state.messagesByChat[message.chat_id] ?? [];
-    const pending = state.pendingByChat[message.chat_id] ?? [];
-    const matchIndex = pending.findIndex((item) => item.status === 'sending' && item.content === message.content && item.replyToId === message.reply_to_id);
-    return {
-      messagesByChat: { ...state.messagesByChat, [message.chat_id]: existing.some((item) => item.id === message.id) ? existing : [...existing, message].sort(byCreatedAt) },
-      pendingByChat: { ...state.pendingByChat, [message.chat_id]: matchIndex < 0 ? pending : pending.filter((_, index) => index !== matchIndex) },
-    };
-  }),
+acknowledgeSentMessage: (message) => set((state) => {
+const existing = state.messagesByChat[message.chat_id] ?? [];
+const pending = state.pendingByChat[message.chat_id] ?? [];
+const matchIndex = pending.findIndex((item) => item.status === 'sending' && item.content === message.content && item.replyToId === message.reply_to_id);
+return {
+messagesByChat: { ...state.messagesByChat, [message.chat_id]: existing.some((item) => item.id === message.id) ? existing : [...existing, message].sort(byCreatedAt) },
+pendingByChat: { ...state.pendingByChat, [message.chat_id]: matchIndex < 0 ? pending : pending.filter((_, index) => index !== matchIndex) },
+};
+}),
 
-  addPending: (chatId, content, replyToId) => {
-    const localId = crypto.randomUUID();
-    set((state) => ({
-      pendingByChat: {
-        ...state.pendingByChat,
-        [chatId]: [
-          ...(state.pendingByChat[chatId] ?? []),
-          { localId, chatId, content, createdAt: new Date().toISOString(), status: 'sending', failure: null, replyToId },
-        ],
-      },
-    }));
-    return localId;
-  },
+addPending: (chatId, content, replyToId) => {
+const localId = crypto.randomUUID();
+set((state) => ({
+pendingByChat: {
+...state.pendingByChat,
+[chatId]: [
+...(state.pendingByChat[chatId] ?? []),
+{ localId, chatId, content, createdAt: new Date().toISOString(), status: 'sending', failure: null, replyToId },
+],
+},
+}));
+return localId;
+},
 
-  failPending: (chatId, localId, failure) =>
-    set((state) => {
-      const list = state.pendingByChat[chatId] ?? [];
-      if (!list.some((item) => item.localId === localId)) return {};
-      return {
-        pendingByChat: {
-          ...state.pendingByChat,
-          [chatId]: list.map((item) =>
-            item.localId === localId ? { ...item, status: 'failed', failure } : item,
-          ),
-        },
-      };
-    }),
+failPending: (chatId, localId, failure) =>
+set((state) => {
+const list = state.pendingByChat[chatId] ?? [];
+if (!list.some((item) => item.localId === localId)) return {};
+return {
+pendingByChat: {
+...state.pendingByChat,
+[chatId]: list.map((item) =>
+item.localId === localId ? { ...item, status: 'failed', failure } : item,
+),
+},
+};
+}),
 
-  removePending: (chatId, localId) =>
-    set((state) => ({
-      pendingByChat: {
-        ...state.pendingByChat,
-        [chatId]: (state.pendingByChat[chatId] ?? []).filter((item) => item.localId !== localId),
-      },
-    })),
+removePending: (chatId, localId) =>
+set((state) => ({
+pendingByChat: {
+...state.pendingByChat,
+[chatId]: (state.pendingByChat[chatId] ?? []).filter((item) => item.localId !== localId),
+},
+})),
 
-  recordRead: (chatId, messageId, userId, readAt) =>
-    set((state) => {
-      const existing = state.messagesByChat[chatId];
-      if (!existing?.some((message) => message.id === messageId && !isReadBy(message, userId))) return {};
-      return {
-        messagesByChat: {
-          ...state.messagesByChat,
-          [chatId]: existing.map((message) =>
-            message.id === messageId && !isReadBy(message, userId)
-              ? { ...message, reads: [...message.reads, { user_id: userId, read_at: readAt }] }
-              : message,
-          ),
-        },
-      };
-    }),
+recordRead: (chatId, messageId, userId, readAt) =>
+set((state) => {
+const existing = state.messagesByChat[chatId];
+if (!existing?.some((message) => message.id === messageId && !isReadBy(message, userId))) return {};
+return {
+messagesByChat: {
+...state.messagesByChat,
+[chatId]: existing.map((message) =>
+message.id === messageId && !isReadBy(message, userId)
+? { ...message, reads: [...message.reads, { user_id: userId, read_at: readAt }] }
+: message,
+),
+},
+};
+}),
 
-  setPresence: (userId, status) =>
-    set((state) => ({ presence: { ...state.presence, [userId]: status } })),
+setPresence: (userId, status) =>
+set((state) => ({ presence: { ...state.presence, [userId]: status } })),
 
-  setTyping: (chatId, userId, typing) =>
-    set((state) => {
-      const current = { ...(state.typingByChat[chatId] ?? {}) };
-      if (typing) {
-        current[userId] = Date.now();
-      } else {
-        delete current[userId];
-      }
-      return { typingByChat: { ...state.typingByChat, [chatId]: current } };
-    }),
+setTyping: (chatId, userId, typing) =>
+set((state) => {
+const current = { ...(state.typingByChat[chatId] ?? {}) };
+if (typing) {
+current[userId] = Date.now();
+} else {
+delete current[userId];
+}
+return { typingByChat: { ...state.typingByChat, [chatId]: current } };
+}),
 
-  setSocketStatus: (socket, status) =>
-    set((state) => ({ socketStatus: { ...state.socketStatus, [socket]: status } })),
+setSocketStatus: (socket, status) =>
+set((state) => ({ socketStatus: { ...state.socketStatus, [socket]: status } })),
 
-  setNotice: (message) => set({ notice: message }),
+setNotice: (message) => set({ notice: message }),
 
-  resetSession: () => set({ ...initialState }),
+resetSession: () => set({ ...initialState }),
 }));

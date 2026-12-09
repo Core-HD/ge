@@ -13,19 +13,35 @@ import { contactsToken, useContactNames, useContactsStore } from '../../store/co
 import { chatTitle, formatListTime, opponentOf } from '../../utils/format';
 import type { ChatSummary, UserStatus } from '../../types/api';
 import { describeError } from './ContactsDialog';
-import { getAvatarUrl } from '../../services/api/media';
 
-function ChatAvatar({ userId, mediaId, name, size, status }: { userId: number | null; mediaId: string | null | undefined; name: string; size: number; status: UserStatus | null | undefined }) {
-  const token = useAuthStore((state) => state.token);
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    setUrl(null);
-    if (userId !== null && mediaId) getAvatarUrl(userId, token).then((value) => { if (active) setUrl(value); });
-    return () => { active = false; };
-  }, [mediaId, token, userId]);
-  return <Avatar name={name} size={size} status={status ?? null} imageUrl={url} />;
+
+
+
+function ChatAvatar({
+  userId,
+  mediaId,
+  name,
+  size,
+  status = null,
+}: {
+  userId: number | null;
+  mediaId: string | null | undefined;
+  name: string;
+  size: number;
+  status?: UserStatus | null;
+}) {
+  return (
+    <Avatar
+      name={name}
+      size={size}
+      status={status}
+      avatarMediaId={mediaId ?? null}
+      {...(userId !== null ? { userId } : {})}
+    />
+  );
 }
+
+
 
 type SidebarTab = 'chats' | 'blocked';
 
